@@ -197,6 +197,7 @@ const SET_AGENT = 0x44;
 const SET_ARCHFIEND = 0x45;
 const SET_GADGET = 0x51;
 const SET_HARPIE = 0x64;
+const SET_DARK_MAGICIAN = 0x10a2;
 // Card id of Don Zaloog (a Dark Scorpion by text, not by set code).
 const DON_ZALOOG = 76922029;
 // cpu-decks forum review Dec 24 (g11): card names its rules share.
@@ -19070,6 +19071,16 @@ export function smartContext(e, p, L, prompt = null) {
         ))
     );
   }
+  // A "Dark Magician" monster: by its name, or because Name Changer made it one.
+  function isDarkMagician(c) {
+    return name(c).includes("Dark Magician") || setMatch(c, SET_DARK_MAGICIAN);
+  }
+  // Name Changer's Toon choice also makes all monsters of its owner (`side`) Toon monsters.
+  function namedToon(side) {
+    return (e.aiModifiers?.nameChanges?.[side] || []).some(
+      (x) => Number(x) === TOON_SETCODE,
+    );
+  }
   // A set monster is flipped face-up before damage, so its controller's stat relics and Field
   // Spells, which skip face-down cards, apply again. A card never seen face-up stays anonymous.
   // flag Dec 7 (02dc080dda, 13dbdf01f3): the player's public DEF relics (Gaia Plate, +1500) lifted every unseen Set monster's
@@ -19428,8 +19439,7 @@ export function smartContext(e, p, L, prompt = null) {
         q(side, loc).filter((x) => data(x).type & TYPE_MONSTER && face(x)),
       // Name Changer's "Toon" also makes them Toon monsters (Discord, Dec 27: Toon Kingdom's 500 ATK was missing from the list).
       hasType = (mask) =>
-        !!(data(c).type & mask) ||
-        (mask === TYPE_TOON && setMatch(c, TOON_SETCODE)),
+        !!(data(c).type & mask) || (mask === TYPE_TOON && namedToon(side)),
       level = lvl(c);
     // A forecast for a card still in hand counts the hand it leaves behind.
     const handAfter = q(side, L.HAND).filter((x) => !same(x, c)).length;
@@ -19451,12 +19461,14 @@ export function smartContext(e, p, L, prompt = null) {
           case "atk":
           case "both":
             value = match ? amount : 0;
+            // Magician Staff: "Dark Magician" monsters get its ATK whatever their Type, and more on top.
             if (
               kind === "atk" &&
               statRelic.parameters?.dark_magician &&
-              name(c).includes("Dark Magician")
+              isDarkMagician(c)
             )
-              value += Number(statRelic.parameters.dark_magician) || 0;
+              value =
+                amount + (Number(statRelic.parameters.dark_magician) || 0);
             break;
           case "small":
             value = level <= 3 ? amount : 0;
@@ -19712,7 +19724,7 @@ export function smartContext(e, p, L, prompt = null) {
             value = field.length === 1 ? 1200 : 0;
             break;
           case "fused_immortal_dark_magic":
-            value = isRace(c, "Spellcaster") ? 600 : 0;
+            value = isRace(c, "Spellcaster") || isDarkMagician(c) ? 600 : 0;
             break;
           case "fused_my_pride_and_soul":
             value = isRace(c, "Dragon") ? 800 : 0;

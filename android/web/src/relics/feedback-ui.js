@@ -79,6 +79,9 @@ export function relicChoiceMarkup(id, run, content) {
     ? `<small>Your choice: ${chosen.map(escapeHtml).join(", ")}</small>`
     : "";
 }
+// The archetype Name Changer calls Toon: choosing it also makes the monsters Toon monsters.
+const SET_TOON = 0x62;
+const TYPE_TOON = 0x400000;
 // Monster Type names, in the order of the engine's race bits (bit n = index n)
 export const monsterTypes = [
   "Warrior",
@@ -431,7 +434,10 @@ export function deckStats(card, run, index, info) {
       Object.entries(attributes).some(
         ([bit, x]) => m & Number(bit) && cardAttributes.includes(x),
       ),
-    type: typeBits,
+    type:
+      typeBits & 1 && nameChanges(run).has(SET_TOON)
+        ? typeBits | TYPE_TOON
+        : typeBits,
     level: level,
     code: card.id,
     set: (x) =>
