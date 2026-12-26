@@ -3869,8 +3869,10 @@ def install(g) -> None:
                 )
         return _fresh
 
-    def buy(run: Run, index: int, rng: Rng = random):
-        """Buy shop item `index` and return the cards it gives; raises ValueError when it cannot be bought."""
+    def buy(run: Run, index: int, rng: Rng = random, with_lp: bool | None = None):
+        """Buy shop item `index` and return the cards it gives; raises ValueError when it cannot be bought.
+        with_lp: the currency of a cart bought together (buy_many); None asks the run.
+        """
         if not run_timeline.shop_open(run):
             raise ValueError(
                 "There is no shop before this duel."
@@ -3903,8 +3905,11 @@ def install(g) -> None:
             raise ValueError(
                 "Cursed Restock: you can only buy 1 item from each shop stock."
             )
-        if not payment.can_pay(run, item["price"]):
-            payment.pay(run, item["price"], "this item")
+        # Blood Toll itself is paid with the coins its price tag shows; LP payment starts with the next purchase.
+        if with_lp is None:
+            with_lp = payment.in_lp(run)
+        if not payment.can_pay(run, item["price"], with_lp):
+            payment.pay(run, item["price"], "this item", with_lp)
         if item["kind"] == "artifact" and item["id"] == "golden_sleeve":
             from golden_cards import choices, pending
 
@@ -3959,7 +3964,7 @@ def install(g) -> None:
             else []
         )
         stats = run.setdefault("stats", {})
-        if not payment.in_lp(run):
+        if not with_lp:
             stats["coins_spent"] = stats.get("coins_spent", 0) + item["price"]
         if item["kind"] == "pack":
             stats["packs_bought"] = stats.get("packs_bought", 0) + 1
@@ -3975,7 +3980,7 @@ def install(g) -> None:
             run["card_purchases"] = run.get("card_purchases", 0) + 1
         run["pool"] += obtained
         run["purchased"] += len(obtained)
-        payment.pay(run, item["price"], "this item")
+        payment.pay(run, item["price"], "this item", with_lp)
         item["sold"] = True
         # After paying: it doubles the price of every unsold shadow relic, this one too until it is sold (Pluver, Dec 24b).
         relics_dec24b.devil_bought(run, item)
@@ -4024,8 +4029,9 @@ def install(g) -> None:
 
         if run.get("stage") == "shop":
             settle_lp_refunds(run)
-        if not payment.can_pay(run, sum(x["price"] for x in items)):
-            payment.pay(run, sum(x["price"] for x in items), "these items")
+        with_lp = payment.in_lp(run)
+        if not payment.can_pay(run, sum(x["price"] for x in items), with_lp):
+            payment.pay(run, sum(x["price"] for x in items), "these items", with_lp)
         if run["stage"] != "shop" or any(x["sold"] for x in items):
             raise ValueError("Item unavailable.")
         if ar.has(run, "cursed_cursed_restock") and (
@@ -4053,7 +4059,7 @@ def install(g) -> None:
         _all_mis = []
         _all_inked = []  # Corrupted Ink's replaced singles (relics_dec27.single_bought)
         for i in indices:
-            _cards = buy(run, i, rng)
+            _cards = buy(run, i, rng, with_lp)
             _all_mis += run.get("last_misprints", [])
             _all_inked += run.get("last_inked", [])
             _out.append(
