@@ -18355,6 +18355,7 @@ def effect_texts(card: Card):
 
 
 CANNOT_SS_LENGTH = 27  # len('Cannot be Special Summoned.')
+ANY_EQUIP_TARGET = "Equip only to a face-up monster."
 
 
 def _deal_text(card: Card):
@@ -18372,6 +18373,19 @@ def _deal_text(card: Card):
         text = re.sub(
             r"\b([Tt])ribute (\d+|any number of) other ", r"\1ribute \2 ", text
         )  # a Spell or Trap has no "other" monster
+    # An always-on effect without a limit of its own opens with "Equip only to a face-up monster". When another effect of
+    # the card does limit the monster, that limit is what the script applies, so it is the one printed.
+    own_limit = next(
+        (
+            piece["filter"]
+            for effect in order
+            for piece in effect.get("limits", [])
+            if piece["k"] == "equip_only" and piece.get("filter")
+        ),
+        None,
+    )
+    if own_limit:
+        text = text.replace(ANY_EQUIP_TARGET, f"Equip only to {own_limit}.", 1)
     # one "Equip only to": a second one another piece brings is dropped (Nov 23, "Equip only to a Warrior monster. ...
     # Equip only to a non-Machine monster."); a second that excludes the first makes the effect invalid (_deal_ok)
     equip_lines = re.findall(r"Equip only to ([^.;]+)[.;]", text)
@@ -18388,7 +18402,7 @@ def _deal_text(card: Card):
         and "Equip only to" not in text
         and not any(_equips_self(slot, effect) for effect in card["effects"])
     ):
-        text = "Equip only to a face-up monster. " + text
+        text = f"{ANY_EQUIP_TARGET} {text}"
     # "Cannot be Special Summoned. Must be Normal Summoned/Set by Tributing exactly 3 monsters; cannot be Special
     # Summoned." says it once (Nov 24)
     if text.startswith("Cannot be Special Summoned."):
